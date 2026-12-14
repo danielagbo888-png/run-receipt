@@ -24,7 +24,7 @@ python3 -B -m unittest discover -s tests -v
 bash examples/smoke.sh
 ```
 
-Development status: early preview, tested locally on Linux. No agent provider integration is included. Code is released under the [MIT License](LICENSE).
+Development status: early preview. The full test suite runs on Linux. A [synthetic Linux-to-macOS handoff](https://github.com/danielagbo888-png/run-receipt/actions/runs/49266392168) verified an intact file and rejected both edited bytes and a receipt for the wrong attempt. This checks handoff behavior in CI, not every platform or an agent integration. Code is released under the [MIT License](LICENSE).
 
 ## Status freshness
 
