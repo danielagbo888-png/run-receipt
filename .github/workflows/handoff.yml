@@ -1,0 +1,78 @@
+name: Linux to macOS handoff
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/handoff.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  produce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      handoff: ${{ steps.fixture.outputs.handoff }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Record synthetic Linux output
+        id: fixture
+        shell: bash
+        run: |
+          uname -sm
+          python3 --version
+          mkdir source
+          printf 'score:41\n' > 'source/résultat final.txt'
+          python3 -B run_receipt.py record --root source --out receipt.json \
+            --run "ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --state done 'résultat final.txt'
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import base64, io, zipfile
+          buf = io.BytesIO()
+          with zipfile.ZipFile(buf, "w") as archive:
+              archive.write("receipt.json")
+              archive.write("source/résultat final.txt", "résultat final.txt")
+          print("handoff=" + base64.b64encode(buf.getvalue()).decode("ascii"))
+          PY
+  receive:
+    needs: produce
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Verify the received bytes on macOS
+        shell: bash
+        env:
+          HANDOFF: ${{ needs.produce.outputs.handoff }}
+        run: |
+          uname -sm
+          python3 --version
+          python3 - <<'PY'
+          import base64, io, os, zipfile
+          from pathlib import Path
+          with zipfile.ZipFile(io.BytesIO(base64.b64decode(os.environ["HANDOFF"], validate=True))) as z:
+              for name in ("receipt.json", "résultat final.txt"):
+                  out = Path("received") / name
+                  out.parent.mkdir(exist_ok=True)
+                  out.write_bytes(z.read(name))
+          PY
+          expected="ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          file='received/résultat final.txt'
+          shasum -a 256 received/receipt.json "$file"
+          python3 -B run_receipt.py verify received/receipt.json --root received --expect-run "$expected"
+          check_rejection() {
+            local expected_message="$1"
+            shift
+            local message
+            if message="$(python3 -B run_receipt.py verify received/receipt.json --root received "$@" 2>&1)"; then
+              echo "Unexpected acceptance" >&2
+              exit 1
+            fi
+            printf '%s\n' "$message"
+            [[ "$message" == *"$expected_message"* ]]
+          }
+          check_rejection 'not expected run' --expect-run "$expected-replaced"
+          printf 'score:42\n' > "$file"
+          check_rejection 'artifact differs' --expect-run "$expected"
