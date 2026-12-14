@@ -9,6 +9,8 @@ import re
 import sys
 import tempfile
 
+MAX_RECEIPT_BYTES = 2_000_000
+
 STATES = ("running", "blocked", "done", "failed")
 HEX = re.compile(r"[0-9a-f]{64}")
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
@@ -86,11 +88,13 @@ def validate(r):
         paths.add(name)
 
 def write_once(path, receipt):
+    data = (json.dumps(receipt, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    if len(data) > MAX_RECEIPT_BYTES:
+        raise ValueError("receipt exceeds 2 MB; record fewer artifacts per receipt")
     fd, temp = tempfile.mkstemp(prefix=".receipt-", dir=path.parent)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(receipt, f, indent=2, ensure_ascii=False)
-            f.write("\n")
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
             f.flush()
             os.fsync(f.fileno())
         # Atomic publication without replacing a previous receipt.
@@ -136,8 +140,8 @@ def main(argv=None):
             print(f"Recorded {len(args.paths)} artifact(s).")
             return 0
         with args.receipt.open("rb") as f:
-            data = f.read(2_000_001)
-        if len(data) > 2_000_000:
+            data = f.read(MAX_RECEIPT_BYTES + 1)
+        if len(data) > MAX_RECEIPT_BYTES:
             raise ValueError("receipt exceeds 2 MB")
         r = json.loads(data)
         validate(r)
