@@ -111,6 +111,7 @@ def main(argv=None):
     for action in ("verify", "status"):
         command = sub.add_parser(action)
         command.add_argument("receipt", type=Path)
+        command.add_argument("--expect-run", help="refuse receipts from a different run ID")
         if action == "verify":
             command.add_argument("--root", type=Path, required=True)
         else:
@@ -140,6 +141,11 @@ def main(argv=None):
             raise ValueError("receipt exceeds 2 MB")
         r = json.loads(data)
         validate(r)
+        if args.expect_run is not None:
+            if not RUN_ID.fullmatch(args.expect_run):
+                raise ValueError("invalid expected run ID")
+            if args.expect_run != r["run"]:
+                raise ValueError(f"receipt belongs to {r['run']!r}, not expected run {args.expect_run!r}")
         if args.action == "status":
             if args.max_age is not None and args.max_age <= 0:
                 raise ValueError("--max-age must be positive")

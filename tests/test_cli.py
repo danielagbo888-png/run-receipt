@@ -74,6 +74,19 @@ class CLItest(unittest.TestCase):
         self.assertEqual(self.aged("running", "2026-12-14T04:59:59Z")["observation"],
                          "clock_ahead")
 
+    def test_late_old_attempt_does_not_pass_for_replacement(self):
+        self.assertEqual(self.record("answer #1.txt").returncode, 0)
+        self.assertEqual(self.verify().returncode, 0)
+        for action in ("status", "verify"):
+            root = ("--root", self.root) if action == "verify" else ()
+            result = self.cli(action, self.receipt, "--expect-run", "demo-2", *root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("not expected run 'demo-2'", result.stderr)
+    def test_expected_attempt_can_still_verify(self):
+        self.assertEqual(self.record("answer #1.txt").returncode, 0)
+        result = self.cli("verify", self.receipt, "--root", self.root, "--expect-run", "demo-1")
+        self.assertIn("Verified 1", result.stdout)
+
     def test_invalid_receipt(self):
         self.receipt.write_text("[]")
         self.assertIn("unsupported receipt schema", self.verify().stderr)

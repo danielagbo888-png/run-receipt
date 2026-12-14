@@ -34,3 +34,17 @@ recent is not alive, and terminal is a reported outcome, not verification.
 The output retains the original state and reports live status as unknown.
 A future-dated report is called out separately. This does not prompt, restart,
 or supervise an agent. Optional `--as-of YYYY-MM-DDTHH:MM:SSZ` supports replay.
+
+## Retry handoffs
+
+Use a distinct run ID for each attempt, such as `demo-001-a2` for the
+replacement job. Pass the expected ID from your job launcher to both readers:
+
+```sh
+python3 run_receipt.py status latest.json --expect-run demo-001-a2
+python3 run_receipt.py verify latest.json --root results --expect-run demo-001-a2
+```
+
+A late receipt from the original job may have valid hashes but cannot stand in
+for the replacement. This checks an ID you supply; it does not guess which
+attempt is current or authenticate a receipt from an untrusted source.
